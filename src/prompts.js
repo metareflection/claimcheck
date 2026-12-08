@@ -1,19 +1,28 @@
 /**
  * Language presets for prompt framing. The `dafny` preset reproduces the
  * original wording byte-for-byte (so existing domains and the benchmark are
- * unaffected); other presets only swap the framing nouns. The fenced block is
- * Dafny-style spec syntax in every case, so `fence` stays `dafny`.
+ * unaffected); any `lemma<suffix>` key (e.g. `lemmascript`, `lemmaswift`)
+ * synthesizes `Lemma<Suffix>` contract framing automatically. The fenced block
+ * is Dafny-style spec syntax in every case, so `fence` stays `dafny`.
  *
  * `kind` distinguishes what is being read: Dafny lemmas carry a proof body, so
- * "code"; a LemmaScript lemma is a `return true` carrier whose meaning lives
- * entirely in its requires/ensures, so the analysis is of the "contract" — and
- * indeed only the signature + requires + ensures is sent, never a body.
+ * "code"; a Lemma* contract's meaning lives entirely in its requires/ensures,
+ * so the analysis is of the "contract" — and indeed only the signature +
+ * requires + ensures is sent, never a body.
  */
 const LANGS = {
-  dafny:       { name: 'Dafny',       item: 'lemma',             items: 'lemmas',            itemCap: 'Lemma',    kind: 'code',     fence: 'dafny' },
-  lemmascript: { name: 'LemmaScript', item: 'function contract', items: 'function contracts', itemCap: 'Function', kind: 'contract', fence: 'dafny' },
+  dafny: { name: 'Dafny', item: 'lemma', items: 'lemmas', itemCap: 'Lemma', kind: 'code', fence: 'dafny' },
 };
-function langOf(key) { return LANGS[key] ?? LANGS.dafny; }
+function langOf(key) {
+  if (!key) return LANGS.dafny;
+  if (LANGS[key]) return LANGS[key];
+  const m = /^lemma([a-zA-Z0-9]+)$/i.exec(key);
+  if (m) {
+    const suffix = m[1][0].toUpperCase() + m[1].slice(1);
+    return { name: `Lemma${suffix}`, item: 'function contract', items: 'function contracts', itemCap: 'Function', kind: 'contract', fence: 'dafny' };
+  }
+  return LANGS.dafny;
+}
 
 /**
  * Build the prompt for informalizing verified contracts back to English.
