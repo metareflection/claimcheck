@@ -5,7 +5,7 @@ import { resolve, basename } from 'node:path';
 import { audit } from './audit.js';
 import { claimcheck } from './claimcheck.js';
 import { renderReport, renderJson } from './report.js';
-import { configureVertex, configureBedrock } from './api.js';
+import { configureVertex, configureBedrock, configureOpenAI } from './api.js';
 
 function printUsage() {
   console.error(`Usage: claimcheck [options]
@@ -31,6 +31,8 @@ Options:
   --vertex-region <region>     Vertex AI region (default: global, or GOOGLE_CLOUD_REGION env var)
   --bedrock                    Use AWS Bedrock instead of the Anthropic API (or USE_BEDROCK env var)
   --bedrock-region <region>    AWS region for Bedrock (default: us-east-1, or AWS_REGION env var)
+  --openai                     Use OpenAI API instead of the Anthropic API (or USE_OPENAI env var)
+  --openai-base-url <url>      OpenAI API base URL (default: https://api.openai.com/v1, or OPENAI_BASE_URL)
   --stdin                      Read JSON from stdin (pure claimcheck, no file extraction)
   -v, --verbose                Verbose API logging
   -h, --help                   Show this help`);
@@ -58,6 +60,8 @@ export async function main(argv) {
       'vertex-region':    { type: 'string' },
       bedrock:            { type: 'boolean', default: false },
       'bedrock-region':   { type: 'string' },
+      openai:             { type: 'boolean', default: false },
+      'openai-base-url':  { type: 'string' },
       json:               { type: 'boolean', default: false },
       stdin:              { type: 'boolean', default: false },
       verbose:            { type: 'boolean', short: 'v', default: false },
@@ -83,9 +87,10 @@ export async function main(argv) {
 
   const useVertex = !!(values.vertex || process.env.USE_VERTEX);
   const useBedrock = !!(values.bedrock || process.env.USE_BEDROCK);
+  const useOpenAI = !!(values.openai || process.env.USE_OPENAI);
 
-  if (useVertex && useBedrock) {
-    console.error('Error: --vertex and --bedrock are mutually exclusive');
+  if ([useVertex, useBedrock, useOpenAI].filter(Boolean).length > 1) {
+    console.error('Error: --vertex, --bedrock, and --openai are mutually exclusive');
     process.exit(1);
   }
 
@@ -100,6 +105,9 @@ export async function main(argv) {
   } else if (useBedrock) {
     const region = values['bedrock-region'] ?? process.env.AWS_REGION ?? 'us-east-1';
     configureBedrock({ region });
+  } else if (useOpenAI) {
+    const baseURL = values['openai-base-url'] ?? process.env.OPENAI_BASE_URL;
+    configureOpenAI({ baseURL });
   }
 
   const opts = {
@@ -110,6 +118,7 @@ export async function main(argv) {
     claudeCode: values['claude-code'],
     vertex: useVertex,
     bedrock: useBedrock,
+    openai: useOpenAI,
     maxTokens,
     ...(values.lang ? { lang: values.lang } : {}),
     ...(values.model ? { model: values.model } : {}),

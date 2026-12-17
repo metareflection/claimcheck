@@ -22,6 +22,7 @@ const MODEL_DEFAULTS = {
   api:     { haiku: 'claude-haiku-5-5',              sonnet: 'claude-sonnet-5-5',              opus: 'claude-opus-5-5' },
   vertex:  { haiku: 'claude-haiku-5-5',              sonnet: 'claude-sonnet-5-5',              opus: 'claude-opus-5-5' },
   bedrock: { haiku: 'us.anthropic.claude-haiku-5-5', sonnet: 'us.anthropic.claude-sonnet-5-5', opus: 'us.anthropic.claude-opus-5-5' },
+  openai:  { haiku: 'gpt-5.4-mini',                  sonnet: 'gpt-5.4',                        opus: 'gpt-5.5' },
   cc:      { haiku: 'haiku',                         sonnet: 'sonnet',                         opus: 'opus' },
 };
 
@@ -29,6 +30,7 @@ function defaultModels(opts) {
   if (opts.claudeCode) return MODEL_DEFAULTS.cc;
   if (opts.vertex) return MODEL_DEFAULTS.vertex;
   if (opts.bedrock) return MODEL_DEFAULTS.bedrock;
+  if (opts.openai) return MODEL_DEFAULTS.openai;
   return MODEL_DEFAULTS.api;
 }
 
