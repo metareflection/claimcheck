@@ -151,6 +151,7 @@ async function callOpenAIWithTool({ model, prompt, tool, system, verbose, maxTok
     ...(supportsTemp ? { temperature: 0 } : {}),
     tools: [makeTool(!strictDisallowed)],
     tool_choice: { type: 'function', function: { name: tool.name } },
+    parallel_tool_calls: false,
     messages,
   };
 
@@ -194,6 +195,11 @@ async function callOpenAIWithTool({ model, prompt, tool, system, verbose, maxTok
         if (e?.status === 400 && typeof body.tool_choice === 'object' && /tool_choice/i.test(e.message)) {
           if (verbose) console.error('[api/openai] forced tool_choice disallowed; retrying with auto');
           body.tool_choice = 'auto';
+          continue;
+        }
+        if (e?.status === 400 && 'parallel_tool_calls' in body && /parallel_tool_calls/i.test(e.message)) {
+          if (verbose) console.error('[api/openai] parallel_tool_calls disallowed; retrying without it');
+          delete body.parallel_tool_calls;
           continue;
         }
         throw e;
