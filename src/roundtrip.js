@@ -166,7 +166,7 @@ export async function roundtripCheck(lemmas, requirements, domain, opts = {}) {
   for (const l of lemmas) {
     const comp = compByIndex.get(l.index);
     const inf = informalByName.get(l.lemmaName);
-    const compMatch = comp?.match ?? false;
+    const compMatch = comp?.match === true;
 
     if (compMatch) {
       passed.push({ ...l, informalization: inf, comparison: comp });

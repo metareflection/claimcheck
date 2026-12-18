@@ -221,9 +221,12 @@ async function callOpenAIWithTool({ model, prompt, tool, system, verbose, maxTok
       throw new Error(`Model ${model} reached max_completion_tokens=${body.max_completion_tokens} before completing its response`);
     }
 
-    const toolCall = choice.message?.tool_calls?.find(tc => tc.function?.name === tool.name);
-    if (toolCall) {
-      const input = JSON.parse(toolCall.function.arguments);
+    const matchingCalls = (choice.message?.tool_calls ?? []).filter(tc => tc.function?.name === tool.name);
+    if (matchingCalls.length > 1) {
+      throw new Error(`Expected a single ${tool.name} tool call, got ${matchingCalls.length}`);
+    }
+    if (matchingCalls.length === 1) {
+      const input = JSON.parse(matchingCalls[0].function.arguments);
       return { type: 'tool_use', name: tool.name, input };
     }
 
