@@ -209,7 +209,7 @@ By default, claimcheck calls the Anthropic API directly using `ANTHROPIC_API_KEY
   - compare: `us.anthropic.claude-sonnet-5-5`
 
   Any inference-profile ID (`us.`, `global.`, …) or ARN goes through bedrock-runtime. A bare `anthropic.claude-…` ID goes to the Bedrock Messages-API endpoint instead; a bare `claude-…` ID gets the `anthropic.` prefix. Which route serves a given model depends on your account's model access.
-- `--openai` — OpenAI Chat Completions API (or `USE_OPENAI=1`). Requires `OPENAI_API_KEY`; override the endpoint with `--openai-base-url` (or `OPENAI_BASE_URL`). Default models are `gpt-5.4-mini` (informalize) and `gpt-5.4` (compare, single-prompt, naive), with tier mapping `haiku` → `gpt-5.4-mini`, `sonnet` → `gpt-5.4`, `opus` → `gpt-5.5`.
+- `--openai` — OpenAI Chat Completions API (or `USE_OPENAI=1`). Requires `OPENAI_API_KEY`; override the endpoint with `--openai-base-url` (or `OPENAI_BASE_URL`). Defaults to `gpt-5.4` for both informalize and compare (`haiku`/`sonnet` → `gpt-5.4`, `opus` → `gpt-5.5`); `gpt-5.4-mini` is avoided as default because it tends to infer unproved semantics from function names instead of translating `requires`/`ensures` literally.
 
 Default models are `claude-haiku-5-5` (informalize) and `claude-sonnet-5-5` (compare, single-prompt, naive). Override any default with `--model`, `--informalize-model`, or `--compare-model`, passing either a full model ID or a tier name (`haiku`, `sonnet`, `opus`) that maps to the latest model on the active backend.
 

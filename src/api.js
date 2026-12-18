@@ -180,19 +180,22 @@ async function callOpenAIWithTool({ model, prompt, tool, system, verbose, maxTok
 
   for (let attempt = 0; ; attempt++) {
     let data;
-    try {
-      data = await post(body);
-    } catch (e) {
-      if (e?.status === 400 && body.tools[0].function.strict && /strict|additionalProperties|schema/i.test(e.message)) {
-        if (verbose) console.error('[api/openai] strict tool use disallowed; retrying without it');
-        strictDisallowed = true;
-        body.tools = [makeTool(false)];
+    for (;;) {
+      try {
         data = await post(body);
-      } else if (e?.status === 400 && typeof body.tool_choice === 'object' && /tool_choice/i.test(e.message)) {
-        if (verbose) console.error('[api/openai] forced tool_choice disallowed; retrying with auto');
-        body.tool_choice = 'auto';
-        data = await post(body);
-      } else {
+        break;
+      } catch (e) {
+        if (e?.status === 400 && body.tools[0].function.strict && /strict|additionalProperties|schema/i.test(e.message)) {
+          if (verbose) console.error('[api/openai] strict tool use disallowed; retrying without it');
+          strictDisallowed = true;
+          body.tools = [makeTool(false)];
+          continue;
+        }
+        if (e?.status === 400 && typeof body.tool_choice === 'object' && /tool_choice/i.test(e.message)) {
+          if (verbose) console.error('[api/openai] forced tool_choice disallowed; retrying with auto');
+          body.tool_choice = 'auto';
+          continue;
+        }
         throw e;
       }
     }

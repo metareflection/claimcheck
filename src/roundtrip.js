@@ -17,12 +17,14 @@ function getCallFn(opts) {
 }
 
 // Default models: short names for Claude Code, full IDs for the API and Vertex,
-// cross-region inference profile IDs for Bedrock.
+// cross-region inference profile IDs for Bedrock. On OpenAI, both informalize and
+// compare default to gpt-5.4 because gpt-5.4-mini anchors on function names rather
+// than reading requires/ensures literally.
 const MODEL_DEFAULTS = {
   api:     { haiku: 'claude-haiku-5-5',              sonnet: 'claude-sonnet-5-5',              opus: 'claude-opus-5-5' },
   vertex:  { haiku: 'claude-haiku-5-5',              sonnet: 'claude-sonnet-5-5',              opus: 'claude-opus-5-5' },
   bedrock: { haiku: 'us.anthropic.claude-haiku-5-5', sonnet: 'us.anthropic.claude-sonnet-5-5', opus: 'us.anthropic.claude-opus-5-5' },
-  openai:  { haiku: 'gpt-5.4-mini',                  sonnet: 'gpt-5.4',                        opus: 'gpt-5.5' },
+  openai:  { haiku: 'gpt-5.4',                       sonnet: 'gpt-5.4',                        opus: 'gpt-5.5' },
   cc:      { haiku: 'haiku',                         sonnet: 'sonnet',                         opus: 'opus' },
 };
 
