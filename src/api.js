@@ -9,6 +9,7 @@ let totalInput = 0;
 let totalOutput = 0;
 let vertexConfig = null;
 let bedrockConfig = null;
+let openaiConfig = null;
 
 /**
  * Configure the API client to use Vertex AI.
@@ -18,6 +19,7 @@ let bedrockConfig = null;
 export function configureVertex(config) {
   vertexConfig = config;
   bedrockConfig = null;
+  openaiConfig = null;
   client = null; // reset so next getClient() picks up the new config
 }
 
@@ -31,6 +33,23 @@ export function configureVertex(config) {
 export function configureBedrock(config) {
   bedrockConfig = config ?? {};
   vertexConfig = null;
+  openaiConfig = null;
+  client = null;
+  legacyBedrockClient = null;
+}
+
+/**
+ * Configure the API client to use the OpenAI Chat Completions API.
+ * Reads OPENAI_API_KEY and OPENAI_BASE_URL from env unless provided.
+ * @param {{ apiKey?: string, baseURL?: string }} [config]
+ */
+export function configureOpenAI(config) {
+  openaiConfig = {
+    apiKey: config?.apiKey ?? process.env.OPENAI_API_KEY,
+    baseURL: (config?.baseURL ?? process.env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1').replace(/\/+$/, ''),
+  };
+  vertexConfig = null;
+  bedrockConfig = null;
   client = null;
   legacyBedrockClient = null;
 }
@@ -94,14 +113,151 @@ function strictSchema(schema) {
   return out;
 }
 
+// GPT-4 / GPT-3.5 accept temperature: 0; reasoning and GPT-5+ models reject non-default temperature.
+function openaiSupportsTemperature(model) {
+  return /^gpt-(3\.5|4)/i.test(model);
+}
+
+async function callOpenAIWithTool({ model, prompt, tool, system, verbose, maxTokens }, options = {}) {
+  const apiKey = openaiConfig.apiKey || process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    throw new Error('OpenAI backend requires OPENAI_API_KEY env var');
+  }
+
+  if (verbose) {
+    console.error(`[api/openai] model=${model} tool=${tool.name} prompt_len=${prompt.length}`);
+  }
+
+  const supportsTemp = openaiSupportsTemperature(model);
+  const maxCompletionTokens = options.maxTokens ?? (supportsTemp ? (maxTokens ?? 4096) : Math.max(maxTokens ?? 4096, 16000));
+  const messages = [
+    ...(system ? [{ role: 'system', content: system }] : []),
+    { role: 'user', content: prompt },
+  ];
+
+  const makeTool = (useStrict) => ({
+    type: 'function',
+    function: {
+      name: tool.name,
+      description: tool.description,
+      parameters: useStrict ? strictSchema(tool.input_schema) : tool.input_schema,
+      ...(useStrict ? { strict: true } : {}),
+    },
+  });
+
+  const body = {
+    model,
+    max_completion_tokens: maxCompletionTokens,
+    ...(supportsTemp ? { temperature: 0 } : {}),
+    tools: [makeTool(!strictDisallowed)],
+    tool_choice: { type: 'function', function: { name: tool.name } },
+    parallel_tool_calls: false,
+    messages,
+  };
+
+  async function post(payload) {
+    const res = await fetch(`${openaiConfig.baseURL}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const text = await res.text();
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new Error(`OpenAI API error (${res.status}): ${text.slice(0, 500)}`);
+    }
+    if (!res.ok) {
+      const err = new Error(`OpenAI API error (${res.status}): ${data?.error?.message ?? text.slice(0, 500)}`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  for (let attempt = 0; ; attempt++) {
+    let data;
+    for (;;) {
+      try {
+        data = await post(body);
+        break;
+      } catch (e) {
+        if (e?.status === 400 && body.tools[0].function.strict && /strict|additionalProperties|schema/i.test(e.message)) {
+          if (verbose) console.error('[api/openai] strict tool use disallowed; retrying without it');
+          strictDisallowed = true;
+          body.tools = [makeTool(false)];
+          continue;
+        }
+        if (e?.status === 400 && typeof body.tool_choice === 'object' && /tool_choice/i.test(e.message)) {
+          if (verbose) console.error('[api/openai] forced tool_choice disallowed; retrying with auto');
+          body.tool_choice = 'auto';
+          continue;
+        }
+        if (e?.status === 400 && 'parallel_tool_calls' in body && /parallel_tool_calls/i.test(e.message)) {
+          if (verbose) console.error('[api/openai] parallel_tool_calls disallowed; retrying without it');
+          delete body.parallel_tool_calls;
+          continue;
+        }
+        throw e;
+      }
+    }
+
+    const usage = data.usage ?? {};
+    totalInput += usage.prompt_tokens ?? 0;
+    totalOutput += usage.completion_tokens ?? 0;
+
+    const choice = data.choices?.[0];
+    if (!choice) {
+      throw new Error(`OpenAI API returned no choices for model ${model}`);
+    }
+
+    if (verbose) {
+      console.error(`[api/openai] usage: input=${usage.prompt_tokens ?? 0} output=${usage.completion_tokens ?? 0} finish=${choice.finish_reason}`);
+    }
+
+    if (choice.message?.refusal) {
+      throw new Error(`Model ${model} refused the request: ${choice.message.refusal}`);
+    }
+
+    if (choice.finish_reason === 'length') {
+      throw new Error(`Model ${model} reached max_completion_tokens=${body.max_completion_tokens} before completing its response`);
+    }
+
+    const matchingCalls = (choice.message?.tool_calls ?? []).filter(tc => tc.function?.name === tool.name);
+    if (matchingCalls.length > 1) {
+      throw new Error(`Expected a single ${tool.name} tool call, got ${matchingCalls.length}`);
+    }
+    if (matchingCalls.length === 1) {
+      const input = JSON.parse(matchingCalls[0].function.arguments);
+      return { type: 'tool_use', name: tool.name, input };
+    }
+
+    if (attempt >= 1) {
+      throw new Error(`Expected ${tool.name} tool call (finish_reason=${choice.finish_reason}), got no matching tool_call`);
+    }
+    body.messages = [
+      ...body.messages,
+      choice.message,
+      { role: 'user', content: `Call the ${tool.name} tool now with your answer.` },
+    ];
+  }
+}
+
 /**
- * Call the Anthropic API with a single tool and return its tool_use block.
+ * Call the configured LLM API with a single tool and return its tool_use block.
  * Guarantees structured JSON output matching the tool's input_schema.
  * Options supply user overrides for the per-call defaults.
  */
 export async function callWithTool({ model, prompt, tool, toolChoice, system, verbose, maxTokens }, options = {}) {
   if (options.maxTokens != null && (!Number.isSafeInteger(options.maxTokens) || options.maxTokens <= 0)) {
     throw new Error('maxTokens must be a positive integer');
+  }
+  if (openaiConfig) {
+    return callOpenAIWithTool({ model, prompt, tool, system, verbose, maxTokens }, options);
   }
   if (bedrockConfig && model.startsWith('claude-')) model = `anthropic.${model}`;
   const anthropic = getClient(model);

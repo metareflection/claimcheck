@@ -36,6 +36,8 @@ Options:
   --vertex-region <region>     Vertex AI region (default: global, or GOOGLE_CLOUD_REGION env var)
   --bedrock                    Use AWS Bedrock instead of the Anthropic API (or USE_BEDROCK env var)
   --bedrock-region <region>    AWS region for Bedrock (default: us-east-1, or AWS_REGION env var)
+  --openai                     Use OpenAI API instead of the Anthropic API (or USE_OPENAI env var)
+  --openai-base-url <url>      OpenAI API base URL (default: https://api.openai.com/v1, or OPENAI_BASE_URL)
   -v, --verbose                Verbose logging
   -h, --help                   Show this help`);
 }
@@ -61,6 +63,8 @@ export async function main(argv) {
       'vertex-region':    { type: 'string' },
       bedrock:            { type: 'boolean', default: false },
       'bedrock-region':   { type: 'string' },
+      openai:             { type: 'boolean', default: false },
+      'openai-base-url':  { type: 'string' },
       json:               { type: 'boolean', default: false },
       verbose:            { type: 'boolean', short: 'v', default: false },
       help:               { type: 'boolean', short: 'h', default: false },
@@ -128,6 +132,11 @@ export async function main(argv) {
     passthrough.push('--bedrock');
     const region = values['bedrock-region'] ?? process.env.AWS_REGION;
     if (region) passthrough.push('--bedrock-region', region);
+  }
+  if (values.openai || process.env.USE_OPENAI) {
+    passthrough.push('--openai');
+    const baseURL = values['openai-base-url'] ?? process.env.OPENAI_BASE_URL;
+    if (baseURL) passthrough.push('--openai-base-url', baseURL);
   }
   if (values.verbose) passthrough.push('--verbose');
   // Always request JSON from subprocesses so we can merge
